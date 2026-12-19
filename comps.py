@@ -11,6 +11,7 @@ Steps
    (the target is left out, so it is not compared with itself).
 5. Apply the peer multiples to the target's own metrics to get an implied
    share price range, and compare it with the current share price.
+6. Re-run the valuation with each peer removed (peer sensitivity).
 
 Usage
     python comps.py              # value META with live data
@@ -33,6 +34,7 @@ DATA_DIR = Path("data")
 CHART_DIR = Path("charts")
 COMPS_FILE = DATA_DIR / "comps_table.csv"
 IMPLIED_FILE = DATA_DIR / "implied_valuation.csv"
+SENSITIVITY_FILE = DATA_DIR / "peer_sensitivity.csv"
 
 
 def get_market_data(ticker):
@@ -103,6 +105,22 @@ def value_target(comps, target):
     return stats, implied
 
 
+def peer_sensitivity(comps, target):
+    """Re-run the valuation with each peer removed to show how much peer choice matters."""
+    rows = {}
+    scenarios = [("All peers", None)] + [
+        (f"Without {COMPANY_NAMES.get(p, p)}", p) for p in comps.index if p != target
+    ]
+    for label, drop in scenarios:
+        subset = comps if drop is None else comps.drop(index=drop)
+        _, implied = value_target(subset, target)
+        rows[label] = {
+            f"{m} {stat}": implied.loc[m, stat]
+            for m in MULTIPLES for stat in ["25th Pct", "Median", "75th Pct"]
+        }
+    return pd.DataFrame(rows).T
+
+
 def plot_football_field(implied, target, price):
     labels = {"EV/Revenue": "EV / LTM Revenue", "EV/EBITDA": "EV / LTM EBITDA", "P/E": "Price / LTM EPS"}
     fig, ax = plt.subplots(figsize=(10, 4.8))
@@ -160,11 +178,16 @@ def main():
     print(f"\nTakeaway: peer multiples imply {target} at ${low:,.0f}-${high:,.0f} per share, "
           f"median ${mid:,.0f}, vs ${price:,.2f} today ({(mid / price - 1) * 100:+.0f}%).")
 
+    sensitivity = peer_sensitivity(comps, target)
+    print(f"\nPeer sensitivity: implied {target} price with each peer removed:\n")
+    print(sensitivity)
+
     if not args.from_csv:
         comps.to_csv(COMPS_FILE)
     implied.to_csv(IMPLIED_FILE)
+    sensitivity.to_csv(SENSITIVITY_FILE)
     plot_football_field(implied, target, price)
-    print(f"\nSaved {COMPS_FILE}, {IMPLIED_FILE}, {CHART_DIR}/comps_football_field.png")
+    print(f"\nSaved {COMPS_FILE}, {IMPLIED_FILE}, {SENSITIVITY_FILE}, {CHART_DIR}/comps_football_field.png")
 
 
 if __name__ == "__main__":

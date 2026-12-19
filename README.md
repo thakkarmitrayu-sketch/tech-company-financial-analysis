@@ -18,7 +18,7 @@ A two-part Python project that pulls real financial data for Apple, Microsoft, A
 | **Implied META value** | **$561 to $918 per share** (peer 25th to 75th percentile) |
 | **Median implied price** | **$765**, vs **$703.80** at the time of the run (about 9% upside) |
 | **Tightest range** | EV/EBITDA, $727 to $918. Meta trades at 15.8x EBITDA vs a 17.1x peer median despite a 48% EBITDA margin |
-| **Lowest range** | P/E, $561 to $772. Alphabet's low P/E (14.6x) pulls the peer P/E range down |
+| **Lowest range** | P/E, $561 to $772. Alphabet's low P/E (14.6x) pulls the peer P/E range down; without Alphabet the floor rises to $638 |
 | **Fastest grower** | Meta, revenue up 72% from fiscal 2022 to 2025 ($117B to $201B) |
 | **Most profitable** | Microsoft, 36.1% net margin in its latest fiscal year |
 
@@ -58,6 +58,7 @@ Values Meta against Apple, Microsoft, Alphabet and Amazon using last-twelve-mont
 4. **Benchmark the peers:** take the 25th percentile, median, mean and 75th percentile of each multiple, leaving Meta out so it is not compared with itself.
 5. **Back into share price:** apply the peer multiples to Meta's own metrics. For EV multiples, subtract net debt to get equity value, then divide by diluted shares.
 6. **Visualize:** plot the implied ranges against the current price in a football field chart.
+7. **Stress-test the peer set:** re-run the whole valuation with each peer removed, one at a time.
 
 ### Comparable Companies (LTM, $ billions except per-share data)
 
@@ -83,6 +84,21 @@ Values Meta against Apple, Microsoft, Alphabet and Amazon using last-twelve-mont
 - **EV/EBITDA is the strongest signal.** Meta's EBITDA margin (48%) is well above the peer average, yet it trades at a lower EV/EBITDA multiple than the peer median, so even the 25th percentile implies a price above today's.
 - **P/E is held down by Alphabet.** At 14.6x, Alphabet's P/E pulls the low end of the peer range down, which is why P/E produces the lowest range of the three methods.
 
+### Peer Sensitivity: How Much Does Peer Choice Matter?
+
+Implied Meta share price (peer 25th to 75th percentile) with each peer removed:
+
+| Peer set | EV / Revenue | EV / EBITDA | P / E |
+|---|---:|---:|---:|
+| **All four peers** | **$577 – $906** | **$727 – $918** | **$561 – $772** |
+| Without Apple | $499 – $775 | $726 – $765 | $517 – $638 |
+| Without Microsoft | $499 – $796 | $765 – $1,033 | $517 – $839 |
+| Without Alphabet | $619 – $917 | $726 – $996 | $638 – $872 |
+| Without Amazon | $775 – $917 | $763 – $1,033 | $550 – $872 |
+
+- **Alphabet drives the low P/E range.** Removing it lifts the P/E floor by $77 (from $561 to $638), and P/E no longer has the lowest floor of the three methods.
+- **Every peer matters.** Dropping any one company moves at least one end of a range by roughly $100 or more, which is why a real comps analysis spends so much time defending the peer set.
+
 ### Limitations
 - Uses LTM figures only, with no forward estimates. Most bankers would also look at NTM (next twelve months) multiples.
 - Yahoo Finance data is not adjusted for one-time items, so EBITDA and EPS are not "clean."
@@ -95,13 +111,14 @@ Values Meta against Apple, Microsoft, Alphabet and Amazon using last-twelve-mont
 ```
 .
 ├── main.py            # Part 1: revenue, net income and margin comparison
-├── comps.py           # Part 2: trading comps valuation and football field
+├── comps.py           # Part 2: trading comps, football field, peer sensitivity
 ├── style.py           # shared chart styling
 ├── requirements.txt
 ├── data/
 │   ├── financial_data.csv      # annual revenue, net income, margins
 │   ├── comps_table.csv         # market data, EV, LTM metrics, multiples
-│   └── implied_valuation.csv   # implied share price by method
+│   ├── implied_valuation.csv   # implied share price by method
+│   └── peer_sensitivity.csv    # implied prices with each peer removed
 └── charts/
     ├── revenue_over_time.png
     ├── profit_margin_comparison.png
