@@ -1,89 +1,138 @@
-# Tech Company Financial Analysis
+# Big Tech Financial Analysis and Trading Comps Valuation
 
-A small Python project that pulls real financial data for 5 major tech
-companies, computes key ratios, and visualizes how they compare.
+![Python](https://img.shields.io/badge/Python-3.9%2B-3776AB?logo=python&logoColor=white)
+![pandas](https://img.shields.io/badge/pandas-data%20analysis-150458?logo=pandas&logoColor=white)
+![matplotlib](https://img.shields.io/badge/matplotlib-charts-11557c)
+![Data](https://img.shields.io/badge/data-Yahoo%20Finance-6001d2)
 
-## What it does
-- Pulls the last 5 years of **revenue** and **net income** for Apple,
-  Microsoft, Google, Amazon, and Meta using the `yfinance` library.
-- Calculates **profit margin** for each company, each year.
-- Generates two charts:
-  - Revenue over time (all 5 companies)
-  - Profit margin comparison (most recent fiscal year)
-- Prints a one-line takeaway: which company grew revenue fastest, and
-  which is most profitable.
+A two-part Python project that pulls real financial data for Apple, Microsoft, Alphabet, Amazon and Meta, compares their growth and profitability, and then values **Meta** with a **trading comparable companies analysis**, the same relative valuation method used in investment banking.
 
-## Why
-This started as a resume project to show I can go from raw financial
-data to a business-relevant insight — the kind of task a data analyst
-or FP&A role actually involves, without needing deep IB/quant tooling.
+**Author:** Mitrayu (Mitch) Thakkar, Finance, University of Illinois Chicago
 
-## How to run
-**Easiest (no install):** Open [Google Colab](https://colab.research.google.com),
-paste in `main.py`, and run it.
+---
 
-**Locally:**
-```bash
-pip install yfinance pandas matplotlib
-python main.py
-```
+## Key Results
 
-## Output
-- `financial_data.csv` — the raw pulled data
-- `revenue_over_time.png` — revenue trend chart
-- `profit_margin_comparison.png` — margin comparison chart
+| | |
+|---|---|
+| **Implied META value** | **$561 to $918 per share** (peer 25th to 75th percentile) |
+| **Median implied price** | **$765**, vs **$703.80** at the time of the run (about 9% upside) |
+| **Tightest range** | EV/EBITDA, $727 to $918. Meta trades at 15.8x EBITDA vs a 17.1x peer median despite a 48% EBITDA margin |
+| **Lowest range** | P/E, $561 to $772. Alphabet's low P/E (14.6x) pulls the peer P/E range down |
+| **Fastest grower** | Meta, revenue up 72% from fiscal 2022 to 2025 ($117B to $201B) |
+| **Most profitable** | Microsoft, 36.1% net margin in its latest fiscal year |
 
-## Key takeaway
-> Meta had the fastest revenue growth of the group, up ~72% from 2022 to
-> 2025 ($117B → $201B). Microsoft had the highest profit margin in the
-> most recent fiscal year (~36%), narrowly ahead of Google (~33%).
-> Amazon posted a negative margin in 2022 but climbed to ~11% by 2025 —
-> the clearest turnaround story in the data.
+<p align="center">
+  <img src="charts/comps_football_field.png" alt="Meta trading comps football field" width="850">
+</p>
 
-## Tools used
-Python, pandas, matplotlib, yfinance
+> Valuation data as of December 17, 2026. Market prices change daily, so a fresh run will give different numbers.
+
+---
+
+## Part 1: Financial Performance Comparison (`main.py`)
+
+Pulls four fiscal years of revenue and net income for each company, calculates net profit margins and revenue growth, and charts the results.
+
+<p align="center">
+  <img src="charts/revenue_over_time.png" alt="Annual revenue by company" width="49%">
+  <img src="charts/profit_margin_comparison.png" alt="Net profit margin by company" width="49%">
+</p>
+
+**Findings**
+- **Meta grew fastest:** revenue rose about 72% from 2022 to 2025, the strongest growth in the group.
+- **Microsoft is the most profitable:** a 36.1% net margin, ahead of Alphabet (32.8%) and Meta (30.1%).
+- **Amazon is the turnaround story:** a net loss in 2022 (margin of -0.5%) became a 10.8% margin by 2025.
+- **Apple is the slowest grower:** revenue was roughly flat from 2022 to 2024 before picking up in fiscal 2025.
 
 ---
 
 ## Part 2: Trading Comparable Companies Analysis (`comps.py`)
 
-Values **Meta (META)** against Apple, Microsoft, Alphabet and Amazon using
-trading multiples, the way a banker builds a comps table.
+Values Meta against Apple, Microsoft, Alphabet and Amazon using last-twelve-months (LTM) trading multiples.
 
-### Method
-1. Pull price, shares, debt, cash and last-twelve-months (LTM) revenue,
-   EBITDA and EPS for each company with `yfinance`.
-2. Build **enterprise value** bottom-up: Market Cap + Total Debt − Cash.
-3. Calculate **EV/Revenue, EV/EBITDA and P/E** for every company.
-4. Take the peers' 25th percentile, median, mean and 75th percentile
-   (Meta is left out so it is not compared with itself).
-5. Apply peer multiples to Meta's own metrics. For the EV multiples,
-   subtract net debt to get equity value, then divide by shares, giving an
-   **implied share price** for each method.
-6. Plot a **football field** chart of the implied price ranges against the
-   current price.
+### Methodology
+1. **Gather inputs:** share price, diluted shares, total debt, cash, and LTM revenue, EBITDA and EPS for each company.
+2. **Build enterprise value:** Market Cap + Total Debt − Cash.
+3. **Calculate multiples:** EV/Revenue, EV/EBITDA and P/E for every company.
+4. **Benchmark the peers:** take the 25th percentile, median, mean and 75th percentile of each multiple, leaving Meta out so it is not compared with itself.
+5. **Back into share price:** apply the peer multiples to Meta's own metrics. For EV multiples, subtract net debt to get equity value, then divide by diluted shares.
+6. **Visualize:** plot the implied ranges against the current price in a football field chart.
 
-### Run
-```bash
-pip install yfinance pandas matplotlib
-python comps.py          # values META by default
-python comps.py MSFT     # or value any of the five instead
-```
+### Comparable Companies (LTM, $ billions except per-share data)
 
-### Output
-- `comps_table.csv`: market data, enterprise value, LTM metrics and multiples
-- `implied_valuation.csv`: implied share price by method and percentile
-- `comps_football_field.png`: valuation range chart
+| Company | Price | Market Cap | Enterprise Value | Revenue | EBITDA | EBITDA Margin | EV/Revenue | EV/EBITDA | P/E |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Apple | $328.73 | $4,777 | $4,815 | $478.8 | $171.5 | 35.8% | 10.1x | 28.1x | 36.6x |
+| Microsoft | $439.20 | $3,262 | $3,331 | $346.4 | $205.7 | 59.4% | 9.6x | 16.2x | 22.9x |
+| Alphabet | $279.92 | $3,441 | $3,327 | $471.1 | $185.5 | 39.4% | 7.1x | 17.9x | 14.6x |
+| Amazon | $259.43 | $2,805 | $2,996 | $797.5 | $183.7 | 23.0% | 3.8x | 16.3x | 20.6x |
+| **Peer median** | | | | | | | **8.3x** | **17.1x** | **21.8x** |
+| **Meta (target)** | **$703.80** | **$1,799** | **$1,831** | **$241.6** | **$116.2** | **48.1%** | **7.6x** | **15.8x** | **24.0x** |
 
-### Result (run Dec 17, 2026; live market data, so numbers move daily)
-> Peer multiples imply META at **$561–$918 per share** (median **$765**)
-> vs **$703.80** at the time of the run, about **9% upside**. EV/EBITDA gives the
-> tightest and highest range ($727–$918), since Meta trades at 15.8x EBITDA
-> vs a peer median of 17.1x despite a 48% EBITDA margin. P/E gives the
-> lowest range, because Alphabet's low P/E (14.6x) pulls the peer set down.
+### Implied Meta Share Price
+
+| Method | 25th Pct | Median | Mean | 75th Pct |
+|---|---:|---:|---:|---:|
+| EV / LTM Revenue | $577 | $775 | $708 | $906 |
+| EV / LTM EBITDA | $727 | $765 | $879 | $918 |
+| Price / LTM EPS | $561 | $638 | $695 | $772 |
+
+### Interpretation
+- **Upside on most methods.** Two of the three median values sit above the current price, and the median across methods ($765) implies about 9% upside.
+- **EV/EBITDA is the strongest signal.** Meta's EBITDA margin (48%) is well above the peer average, yet it trades at a lower EV/EBITDA multiple than the peer median, so even the 25th percentile implies a price above today's.
+- **P/E is held down by Alphabet.** At 14.6x, Alphabet's P/E pulls the low end of the peer range down, which is why P/E produces the lowest range of the three methods.
 
 ### Limitations
-- LTM figures only (no forward estimates); Yahoo Finance data is not
-  adjusted for one-time items.
-- Small peer set (4 companies) with different business models, so the
-  ranges are wide.
+- Uses LTM figures only, with no forward estimates. Most bankers would also look at NTM (next twelve months) multiples.
+- Yahoo Finance data is not adjusted for one-time items, so EBITDA and EPS are not "clean."
+- The peer set is small (four companies) and the business models differ a lot (hardware, cloud, retail, advertising), so the ranges are wide.
+
+---
+
+## Project Structure
+
+```
+.
+├── main.py            # Part 1: revenue, net income and margin comparison
+├── comps.py           # Part 2: trading comps valuation and football field
+├── style.py           # shared chart styling
+├── requirements.txt
+├── data/
+│   ├── financial_data.csv      # annual revenue, net income, margins
+│   ├── comps_table.csv         # market data, EV, LTM metrics, multiples
+│   └── implied_valuation.csv   # implied share price by method
+└── charts/
+    ├── revenue_over_time.png
+    ├── profit_margin_comparison.png
+    └── comps_football_field.png
+```
+
+## How to Run
+
+```bash
+git clone https://github.com/thakkarmitrayu-sketch/tech-company-financial-analysis.git
+cd tech-company-financial-analysis
+pip install -r requirements.txt
+
+python main.py              # Part 1 with live data
+python comps.py             # Part 2, values META by default
+python comps.py MSFT        # value any of the five companies instead
+```
+
+To rebuild the charts from the saved data in `data/` without pulling new prices, add `--from-csv`:
+
+```bash
+python main.py --from-csv
+python comps.py --from-csv
+```
+
+**No install option:** open [Google Colab](https://colab.research.google.com), upload the `.py` files, and run them there.
+
+## Tools
+
+Python, pandas, matplotlib, yfinance
+
+---
+
+*This project is for educational purposes and is not investment advice.*

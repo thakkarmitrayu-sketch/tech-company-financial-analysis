@@ -1,6 +1,6 @@
 """
-Trading Comparable Companies Analysis
--------------------------------------
+Part 2: Trading Comparable Companies Analysis
+---------------------------------------------
 Values one target company against its peers using trading multiples.
 
 Steps
@@ -12,21 +12,33 @@ Steps
 5. Apply the peer multiples to the target's own metrics to get an implied
    share price range, and compare it with the current share price.
 
-Run: pip install yfinance pandas matplotlib && python comps.py [TARGET]
+Usage
+    python comps.py              # value META with live data
+    python comps.py MSFT         # value any of the five instead
+    python comps.py --from-csv   # rebuild outputs from data/comps_table.csv
 """
 
-import sys
-import yfinance as yf
-import pandas as pd
+import argparse
+from pathlib import Path
+
 import matplotlib.pyplot as plt
+import pandas as pd
+from matplotlib.ticker import FuncFormatter
+
+from style import ACCENT, COMPANY_NAMES, NAVY, add_footnote, apply_style
 
 TICKERS = ["AAPL", "MSFT", "GOOGL", "AMZN", "META"]
-TARGET = sys.argv[1].upper() if len(sys.argv) > 1 else "META"
 MULTIPLES = ["EV/Revenue", "EV/EBITDA", "P/E"]
+DATA_DIR = Path("data")
+CHART_DIR = Path("charts")
+COMPS_FILE = DATA_DIR / "comps_table.csv"
+IMPLIED_FILE = DATA_DIR / "implied_valuation.csv"
 
 
 def get_market_data(ticker):
     """Pull price, share count, capital structure and LTM metrics for one ticker."""
+    import yfinance as yf
+
     info = yf.Ticker(ticker).info
     price = info.get("currentPrice") or info.get("regularMarketPrice")
     shares = info.get("sharesOutstanding")
@@ -47,23 +59,25 @@ def get_market_data(ticker):
     }
 
 
-def main():
+def build_comps():
     rows = []
     for t in TICKERS:
         try:
             rows.append(get_market_data(t))
             print(f"Pulled market data for {t}")
-        except Exception as e:
+        except Exception as e:  # keep going if one ticker fails
             print(f"Failed for {t}: {e}")
     comps = pd.DataFrame(rows).set_index("Ticker")
-
-    # Trading multiples
     comps["EV/Revenue"] = comps["Enterprise Value ($B)"] / comps["LTM Revenue ($B)"]
     comps["EV/EBITDA"] = comps["Enterprise Value ($B)"] / comps["LTM EBITDA ($B)"]
     comps["P/E"] = comps["Price"] / comps["LTM EPS"]
     comps["EBITDA Margin (%)"] = comps["LTM EBITDA ($B)"] / comps["LTM Revenue ($B)"] * 100
+    return comps
 
-    peers = comps.drop(index=TARGET)
+
+def value_target(comps, target):
+    """Apply peer multiples to the target and return (peer stats, implied prices)."""
+    peers = comps.drop(index=target)
     stats = pd.DataFrame({
         "25th Pct": peers[MULTIPLES].quantile(0.25),
         "Median": peers[MULTIPLES].median(),
@@ -71,55 +85,86 @@ def main():
         "75th Pct": peers[MULTIPLES].quantile(0.75),
     }).T
 
-    # Implied share price for the target at each peer multiple
-    t = comps.loc[TARGET]
+    t = comps.loc[target]
     net_debt = t["Total Debt ($B)"] - t["Cash ($B)"]
+    shares = t["Diluted Shares (B)"]
 
     def implied_price(multiple, value):
-        if multiple == "P/E":
-            return value * t["LTM EPS"]
-        metric = t["LTM Revenue ($B)"] if multiple == "EV/Revenue" else t["LTM EBITDA ($B)"]
-        equity_value = value * metric - net_debt
-        return equity_value / t["Diluted Shares (B)"]
+        if multiple == "EV/Revenue":
+            return (value * t["LTM Revenue ($B)"] - net_debt) / shares
+        if multiple == "EV/EBITDA":
+            return (value * t["LTM EBITDA ($B)"] - net_debt) / shares
+        return value * t["LTM EPS"]  # P/E
 
     implied = pd.DataFrame(
         {m: [implied_price(m, stats.loc[s, m]) for s in stats.index] for m in MULTIPLES},
         index=stats.index,
     ).T
+    return stats, implied
+
+
+def plot_football_field(implied, target, price):
+    labels = {"EV/Revenue": "EV / LTM Revenue", "EV/EBITDA": "EV / LTM EBITDA", "P/E": "Price / LTM EPS"}
+    fig, ax = plt.subplots(figsize=(10, 4.8))
+    for i, m in enumerate(MULTIPLES):
+        lo, med, hi = implied.loc[m, ["25th Pct", "Median", "75th Pct"]]
+        ax.barh(i, hi - lo, left=lo, height=0.5, color=NAVY, alpha=0.9)
+        ax.plot([med, med], [i - 0.25, i + 0.25], color="white", linewidth=2.5)
+        ax.text(lo + 4, i, f"${lo:,.0f}", ha="left", va="center", fontsize=9.5, color="white", fontweight="bold", zorder=5)
+        ax.text(hi - 4, i, f"${hi:,.0f}", ha="right", va="center", fontsize=9.5, color="white", fontweight="bold", zorder=5)
+        ax.text(med, i + 0.36, f"Median ${med:,.0f}", ha="center", va="bottom", fontsize=8.5, color=NAVY)
+    ax.axvline(price, color=ACCENT, linestyle="--", linewidth=1.8, zorder=3)
+    ax.text(price + 6, len(MULTIPLES) - 0.3, f"Current price ${price:,.2f}", color=ACCENT,
+            ha="left", va="center", fontsize=9.5, fontweight="bold",
+            bbox=dict(facecolor="white", edgecolor="none", pad=2), zorder=5)
+    ax.set_yticks(range(len(MULTIPLES)), [labels[m] for m in MULTIPLES])
+    ax.set_ylim(-0.6, len(MULTIPLES) - 0.05)
+    lo_all, hi_all = implied["25th Pct"].min(), implied["75th Pct"].max()
+    pad = (hi_all - lo_all) * 0.18
+    ax.set_xlim(min(lo_all, price) - pad, max(hi_all, price) + pad)
+    ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"${v:,.0f}"))
+    ax.set_xlabel("Implied share price (bars span peer 25th to 75th percentile)")
+    ax.grid(axis="y", visible=False)
+    ax.set_title(f"{COMPANY_NAMES.get(target, target)} ({target}) Valuation: Trading Comps Football Field")
+    add_footnote(fig, "Peers: Apple, Microsoft, Alphabet, Amazon. LTM figures from Yahoo Finance via yfinance.")
+    fig.savefig(CHART_DIR / "comps_football_field.png")
+    plt.close(fig)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("target", nargs="?", default="META", help="ticker to value (default META)")
+    parser.add_argument("--from-csv", action="store_true", help="rebuild outputs from saved comps table")
+    args = parser.parse_args()
+    target = args.target.upper()
+
+    apply_style()
+    DATA_DIR.mkdir(exist_ok=True)
+    CHART_DIR.mkdir(exist_ok=True)
+
+    comps = pd.read_csv(COMPS_FILE, index_col=0) if args.from_csv else build_comps()
+    stats, implied = value_target(comps, target)
+    price = comps.loc[target, "Price"]
 
     pd.set_option("display.width", 200, "display.max_columns", None, "display.float_format", "{:,.1f}".format)
     print("\nComparable companies (LTM):\n")
     print(comps[["Price", "Market Cap ($B)", "Enterprise Value ($B)", "LTM Revenue ($B)",
                  "LTM EBITDA ($B)", "EBITDA Margin (%)"] + MULTIPLES])
-    print(f"\nPeer multiples (excluding {TARGET}):\n")
+    print(f"\nPeer multiples (excluding {target}):\n")
     print(stats)
-    print(f"\nImplied {TARGET} share price by method (current price ${t['Price']:,.2f}):\n")
+    print(f"\nImplied {target} share price by method (current price ${price:,.2f}):\n")
     print(implied)
 
     low, high = implied["25th Pct"].min(), implied["75th Pct"].max()
     mid = implied["Median"].median()
-    updown = (mid / t["Price"] - 1) * 100
-    print(f"\nTakeaway: peer multiples imply {TARGET} at ${low:,.0f}-${high:,.0f} per share, "
-          f"median ${mid:,.0f}, vs ${t['Price']:,.2f} today ({updown:+.0f}%).")
+    print(f"\nTakeaway: peer multiples imply {target} at ${low:,.0f}-${high:,.0f} per share, "
+          f"median ${mid:,.0f}, vs ${price:,.2f} today ({(mid / price - 1) * 100:+.0f}%).")
 
-    comps.to_csv("comps_table.csv")
-    implied.to_csv("implied_valuation.csv")
-
-    # Football field: implied price range (25th-75th pct) per method vs current price
-    fig, ax = plt.subplots(figsize=(9, 4.5))
-    for i, m in enumerate(MULTIPLES):
-        lo, hi = implied.loc[m, "25th Pct"], implied.loc[m, "75th Pct"]
-        ax.barh(i, hi - lo, left=lo, color="#2a6bb8")
-        ax.plot(implied.loc[m, "Median"], i, "k|", markersize=18)
-    ax.axvline(t["Price"], color="#c0392b", linestyle="--", label=f"Current price ${t['Price']:,.0f}")
-    ax.set_yticks(range(len(MULTIPLES)), [f"{m} (peer 25th-75th pct)" for m in MULTIPLES])
-    ax.set_xlabel("Implied share price ($)")
-    ax.set_title(f"{TARGET} Valuation: Trading Comps Football Field")
-    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.18), frameon=False)
-    plt.tight_layout()
-    plt.savefig("comps_football_field.png")
-    plt.close()
-    print("\nSaved comps_table.csv, implied_valuation.csv, comps_football_field.png")
+    if not args.from_csv:
+        comps.to_csv(COMPS_FILE)
+    implied.to_csv(IMPLIED_FILE)
+    plot_football_field(implied, target, price)
+    print(f"\nSaved {COMPS_FILE}, {IMPLIED_FILE}, {CHART_DIR}/comps_football_field.png")
 
 
 if __name__ == "__main__":
